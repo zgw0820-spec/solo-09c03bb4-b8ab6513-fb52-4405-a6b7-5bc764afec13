@@ -1,0 +1,8 @@
+# 与本地自测环境（Python 3.11）实测一致的版本锁定
+numpy==2.4.6
+fastapi==0.165.1
+uvicorn[standard]==0.55.0
+pydantic==2.14.4
+# selfcheck.py 的 FastAPI TestClient 需要 httpx（服务本身不依赖，
+# 装入镜像也无副作用，便于在容器内/本地直接跑自测）
+httpx==0.29.0

@@ -1,0 +1,7 @@
+{
+  "seed": 20261205,
+  "activation_byte_limit": 40000,
+  "keep_prob": 0.8,
+  "learning_rate": 0.05,
+  "include_parameters": false
+}

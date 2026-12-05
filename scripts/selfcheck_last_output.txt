@@ -1,0 +1,83 @@
+
+=== 1. 多种子双路等价性 + 重算计数 + 峰值（成功上限） ===
+  [PASS] seed=0 两批全部跑完 status=completed
+  [PASS] seed=0 逐步损失完全一致(容差1e-12) max_loss_diff=0.00e+00
+  [PASS] seed=0 逐步参数一致(容差1e-10) max_param_diff=0.00e+00
+  [PASS] seed=0 参数 sha256 每步相同 
+  [PASS] seed=0 所有 Dropout 掩码指纹一致 entries=10
+  [PASS] seed=0 受限峰值 138240 <= 上限 150000 
+  [PASS] seed=0 参考峰值 211968 > 上限（全部激活放不下） 
+  [PASS] seed=0 重算确实省内存 节省 73728 B (34.8%)
+  [PASS] seed=0 各层重算总次数 [10, 8, 6, 4, 2] == [10, 8, 6, 4, 2] 
+  [PASS] seed=0 每批重算计数均为 [5,4,3,2,1] [[5, 4, 3, 2, 1], [5, 4, 3, 2, 1]]
+  [PASS] seed=0 损失有限且为正数 losses=[2.2774, 2.18]
+  [PASS] seed=1 两批全部跑完 status=completed
+  [PASS] seed=1 逐步损失完全一致(容差1e-12) max_loss_diff=0.00e+00
+  [PASS] seed=1 逐步参数一致(容差1e-10) max_param_diff=0.00e+00
+  [PASS] seed=1 参数 sha256 每步相同 
+  [PASS] seed=1 所有 Dropout 掩码指纹一致 entries=10
+  [PASS] seed=1 受限峰值 138240 <= 上限 150000 
+  [PASS] seed=1 参考峰值 211968 > 上限（全部激活放不下） 
+  [PASS] seed=1 重算确实省内存 节省 73728 B (34.8%)
+  [PASS] seed=1 各层重算总次数 [10, 8, 6, 4, 2] == [10, 8, 6, 4, 2] 
+  [PASS] seed=1 每批重算计数均为 [5,4,3,2,1] [[5, 4, 3, 2, 1], [5, 4, 3, 2, 1]]
+  [PASS] seed=1 损失有限且为正数 losses=[1.6981, 1.8909]
+  [PASS] seed=42 两批全部跑完 status=completed
+  [PASS] seed=42 逐步损失完全一致(容差1e-12) max_loss_diff=0.00e+00
+  [PASS] seed=42 逐步参数一致(容差1e-10) max_param_diff=0.00e+00
+  [PASS] seed=42 参数 sha256 每步相同 
+  [PASS] seed=42 所有 Dropout 掩码指纹一致 entries=10
+  [PASS] seed=42 受限峰值 138240 <= 上限 150000 
+  [PASS] seed=42 参考峰值 211968 > 上限（全部激活放不下） 
+  [PASS] seed=42 重算确实省内存 节省 73728 B (34.8%)
+  [PASS] seed=42 各层重算总次数 [10, 8, 6, 4, 2] == [10, 8, 6, 4, 2] 
+  [PASS] seed=42 每批重算计数均为 [5,4,3,2,1] [[5, 4, 3, 2, 1], [5, 4, 3, 2, 1]]
+  [PASS] seed=42 损失有限且为正数 losses=[2.5405, 1.5174]
+  [PASS] seed=20261205 两批全部跑完 status=completed
+  [PASS] seed=20261205 逐步损失完全一致(容差1e-12) max_loss_diff=0.00e+00
+  [PASS] seed=20261205 逐步参数一致(容差1e-10) max_param_diff=0.00e+00
+  [PASS] seed=20261205 参数 sha256 每步相同 
+  [PASS] seed=20261205 所有 Dropout 掩码指纹一致 entries=10
+  [PASS] seed=20261205 受限峰值 138240 <= 上限 150000 
+  [PASS] seed=20261205 参考峰值 211968 > 上限（全部激活放不下） 
+  [PASS] seed=20261205 重算确实省内存 节省 73728 B (34.8%)
+  [PASS] seed=20261205 各层重算总次数 [10, 8, 6, 4, 2] == [10, 8, 6, 4, 2] 
+  [PASS] seed=20261205 每批重算计数均为 [5,4,3,2,1] [[5, 4, 3, 2, 1], [5, 4, 3, 2, 1]]
+  [PASS] seed=20261205 损失有限且为正数 losses=[2.099, 2.1507]
+
+=== 2. 分层失败契约：40000 上限 -> 大批第 4 层失败，返回小批更新 ===
+  [PASS] status=failed_layer 
+  [PASS] 失败批次=1(large) (1, 'large')
+  [PASS] 失败层=4 failed_layer=4
+  [PASS] 第4层需求=55296 > 上限40000 
+  [PASS] 此前完成更新数=1（小批） 
+  [PASS] 返回的最后更新参数校验和 == 参考路小批后校验和 
+  [PASS] 失败响应携带完整参数张量 
+  [PASS] step_diffs 只含已完成的第 0 步且一致 
+  [PASS] 参考路仍跑完全部两批 
+  [PASS] 受限路峰值（已完成部分）=34560 且未超限 
+
+=== 3. 极小上限：2048 -> 小批第 1 层即失败，完成更新数=0，返回初始参数 ===
+  [PASS] 失败批次=0(small) 失败层=1 (0, 1)
+  [PASS] 第1层需求=4608 > 2048 
+  [PASS] 完成更新数=0 
+  [PASS] 返回参数为同种子初始参数 
+
+=== 4. 上限恰等于解析峰值 138240（边界相等可通过） ===
+  [PASS] 边界上限下两批完成 completed
+  [PASS] 受限峰值恰好 138240 
+  [PASS] 边界下参数仍逐位一致 
+
+=== 5. FastAPI / TestClient HTTP 层 ===
+  [PASS] GET /healthz 200 200
+  [PASS] GET /api/config 200 且含示例上限 
+  [PASS] POST train_fits.json -> HTTP200 / completed http=200
+  [PASS] POST train_layer_oom.json -> HTTP200 / failed_layer layer=4 http=200
+  [PASS] POST train_tiny.json -> HTTP200 / failed_layer layer=1 http=200
+  [PASS] 非法 seed (-1) 返回 422 422
+  [PASS] 非法 cap (0) 返回 422 422
+  [PASS] include_parameters=true 返回完整参数且形状正确 (hidden5.W=96x128) 
+
+=== 6. 实测数据汇总（供报告引用） ===
+
+结果: 69 passed, 0 failed

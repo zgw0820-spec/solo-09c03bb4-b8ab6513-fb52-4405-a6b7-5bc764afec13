@@ -1,0 +1,15 @@
+.git
+.gitignore
+__pycache__/
+**__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+/tmp/
+scripts/
+tests/
+examples/
+*.md
+.selfcheck_last_output.txt

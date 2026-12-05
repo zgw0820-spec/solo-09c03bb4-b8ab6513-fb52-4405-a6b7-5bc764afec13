@@ -1,0 +1,21 @@
+services:
+  qc-recompute-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: qc-recompute-api:1.0.0
+    container_name: qc-recompute-api
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+    # CPU 试跑：两批共 80 样本、约 2.5 万参数，内存需求极小；
+    # 512m 足以同时容纳容器、NumPy 线程库与响应 JSON。
+    mem_limit: 512m
+    environment:
+      - PYTHONUNBUFFERED=1
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; r=urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); sys.exit(0 if r.status==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5s
+      retries: 5
