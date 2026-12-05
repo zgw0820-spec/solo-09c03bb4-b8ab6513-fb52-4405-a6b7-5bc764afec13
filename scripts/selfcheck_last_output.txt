@@ -78,6 +78,42 @@
   [PASS] 非法 cap (0) 返回 422 422
   [PASS] include_parameters=true 返回完整参数且形状正确 (hidden5.W=96x128) 
 
+=== 6. 权重核验：推理关闭 Dropout、同分取靠前类别、自适应规划 ===
+  [PASS] 推理预测对同一条样本稳定（无随机性） classes=[3, 0, 3]
+  [PASS] logits 全相等时同分取类别顺序最前（0） classes=[0, 0]
+  [PASS] 多个并列最大值取编号最小（类别顺序靠前） classes=[2]
+  [PASS] 推理结果与“无 Dropout 手工前向”逐条一致 
+  [PASS] 同一输入重复推理结果完全稳定（推理不抽随机掩码） 
+  [PASS] 若推理期误用随机 Dropout，预测会改变（证明本实现确实关闭了 Dropout） 掩码推理异构=9/16
+  [PASS] weights_b64 往返逐位一致 
+  [PASS] 4 候选示例：自适应最少 2 次 adaptive=2
+  [PASS] 4 候选示例：静态预选至少 3 次（按回包选样才够用） static=3 adaptive=2
+  [PASS] 子集 DP 与穷举最小次数一致 exhaustive=2
+  [PASS] POST /start 可行 -> HTTP200 active 
+  [PASS] 开测前预检给出可行的最少次数 2 与静态 3 
+  [PASS] 开始即发出第 1 轮 1 条且计入 1 次 
+  [PASS] 非完整回包 -> status=incomplete 且候选未缩小 missing=['S1']
+  [PASS] 重复样本编号 -> incomplete 且不重复计次 
+  [PASS] 第 1 轮完整回包后候选 4 -> 2 
+  [PASS] 下一轮样本按回包重新选择（不再是 S1） 
+  [PASS] 第 2 轮完整回包 -> unique_match 且报出实际版本 
+  [PASS] 上限内恰好用满 2 次（不多发样本） 
+  [PASS] 结束后再提交回包 -> 409 session_finished 
+  [PASS] 回传类别与所有候选预测不符 -> status=unknown status=unknown
+  [PASS] verify_infeasible_samples.json 开测前判不可行 (samples_cannot_separate) reason=samples_cannot_separate session=None
+  [PASS] verify_infeasible_samples.json 不创建会话、不占用试跑次数 
+  [PASS] verify_infeasible_runs.json 开测前判不可行 (insufficient_runs) reason=insufficient_runs session=None
+  [PASS] verify_infeasible_runs.json 不创建会话、不占用试跑次数 
+  [PASS] 样本分不开时列出无法区分的候选组 
+  [PASS] 候选版本号重复 -> 422 422
+  [PASS] weights_b64 字节数不足 -> 422 422
+  [PASS] 特征维度不是 24 -> 422 422
+  [PASS] max_runs=0 -> 422 422
+  [PASS] 样本超过 12 条 -> 422 422
+  [PASS] 不存在的会话 -> 404 404
+  [PASS] 回包轮次不匹配 -> 409 409
+  [PASS] GET /spec 给出参数顺序与 12 个张量形状 
+
 === 6. 实测数据汇总（供报告引用） ===
 
-结果: 69 passed, 0 failed
+结果: 103 passed, 0 failed

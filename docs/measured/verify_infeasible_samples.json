@@ -1,0 +1,1 @@
+{"status":"infeasible","session_id":null,"preflight":{"candidate_count":2,"sample_count":2,"max_runs":6,"adaptive_min_runs":null,"static_min_runs":null,"indistinguishable_groups":[["qc-v1-seed1","qc-v2-seed42"]],"feasible":false,"reason":"samples_cannot_separate","reason_zh":"样本分不开","message_zh":"存在 1 组候选在全部 2 条提供样本上预测完全相同，无论试跑多少次都无法区分；请补充能区分这些版本的样本。"}}

@@ -1,0 +1,205 @@
+== 0) 核验接口的权重顺序/形状 ==
+{
+  "param_order": [
+    {
+      "name": "hidden1.W",
+      "shape": [
+        24,
+        32
+      ]
+    },
+    {
+      "name": "hidden1.b",
+      "shape": [
+        32
+      ]
+    },
+    {
+      "name": "hidden2.W",
+      "shape": [
+        32,
+        48
+      ]
+    },
+    {
+      "name": "hidden2.b",
+      "shape": [
+        48
+      ]
+    },
+    {
+      "name": "hidden3.W",
+      "shape": [
+        48,
+        64
+      ]
+    },
+    {
+      "name": "hidden3.b",
+      "shape": [
+        64
+      ]
+    },
+    {
+      "name": "hidden4.W",
+      "shape": [
+        64,
+        96
+      ]
+    },
+    {
+      "name": "hidden4.b",
+      "shape": [
+        96
+      ]
+    },
+    {
+      "name": "hidden5.W",
+      "shape": [
+        96,
+        128
+      ]
+    },
+    {
+      "name": "hidden5.b",
+      "shape": [
+        128
+      ]
+    },
+    {
+      "name": "output.W",
+      "shape": [
+        128,
+        4
+      ]
+    },
+    {
+      "name": "output.b",
+      "shape": [
+        4
+      ]
+    }
+  ],
+  "label_names_zh": [
+    "合格",
+    "轻微缺陷",
+    "严重缺陷",
+    "拒收"
+  ],
+  "tie_break": "first maximum -> lowest class index (类别顺序靠前)"
+}
+
+== 1) 自适应选样（max_runs=2；同一批样本静态预选最少要 3 次）==
+{
+  "status": "active",
+  "session_id": "e3e41714f7b4482aa3bfd2d6eb0d9e48",
+  "preflight": {
+    "feasible": true,
+    "adaptive_min_runs": 2,
+    "static_min_runs": 3,
+    "sample_count": 7,
+    "max_runs": 2,
+    "indistinguishable_groups": [],
+    "message_zh": "可在最坏 2 次试跑内辨清 4 个候选（上限 2 次）；首轮发出 1 条按最坏情况最优选择的样本。"
+  },
+  "round": 1,
+  "next_samples": [
+    "S1"
+  ],
+  "budget": {
+    "max_runs": 2,
+    "used_runs": 1,
+    "remaining_runs": 1
+  }
+}
+     工位回传: {"round": 1, "observations": [{"sample_id": "S1", "class_index": 0}]}
+{
+  "status": "active",
+  "round": 2,
+  "remaining_versions": [
+    "qc-v2-seed2",
+    "qc-v3-seed3"
+  ],
+  "budget": {
+    "max_runs": 2,
+    "used_runs": 2,
+    "remaining_runs": 0
+  },
+  "matched_version": null,
+  "next_samples": [
+    "S42"
+  ],
+  "next_plan": {
+    "remaining_min_runs_after_this_round": 0,
+    "selected_sample_reason": "在未观测样本中，该样本使剩余候选的最坏后续试跑次数最少；同分时取样本列表靠前的一条。"
+  }
+}
+     工位回传: {"round": 2, "observations": [{"sample_id": "S42", "class_index": 0}]}
+{
+  "status": "unique_match",
+  "round": null,
+  "remaining_versions": [
+    "qc-v2-seed2"
+  ],
+  "budget": {
+    "max_runs": 2,
+    "used_runs": 2,
+    "remaining_runs": 0
+  },
+  "matched_version": "qc-v2-seed2",
+  "message_zh": "候选集只剩 1 版，唯一匹配：qc-v2-seed2。全部回包与该候选在每条已发样本上的预测一致。"
+}
+
+== 1b) 非完整回包的契约：候选不推进，且不额外计次 ==
+  本轮应回样本: S1；这里故意回传错误编号 MISSING
+{
+  "status": "incomplete",
+  "complete": false,
+  "missing_sample_ids": [
+    "S1"
+  ],
+  "remaining_versions": [
+    "qc-v0-seed0",
+    "qc-v1-seed1",
+    "qc-v2-seed2",
+    "qc-v3-seed3"
+  ],
+  "budget": {
+    "max_runs": 2,
+    "used_runs": 1,
+    "remaining_runs": 1
+  },
+  "message_zh": "本轮回包不完整，候选集未推进；已发出的样本仍计入试跑次数。请补齐本轮全部样本编号后重发同一轮完整回包。"
+}
+
+== 2) 无法辨清：样本分不开 ==
+{
+  "status": "infeasible",
+  "session_id": null,
+  "preflight": {
+    "feasible": false,
+    "reason": "samples_cannot_separate",
+    "reason_zh": "样本分不开",
+    "message_zh": "存在 1 组候选在全部 2 条提供样本上预测完全相同，无论试跑多少次都无法区分；请补充能区分这些版本的样本。",
+    "indistinguishable_groups": [
+      [
+        "qc-v1-seed1",
+        "qc-v2-seed42"
+      ]
+    ]
+  }
+}
+
+== 3) 无法辨清：次数不够 ==
+{
+  "status": "infeasible",
+  "session_id": null,
+  "preflight": {
+    "feasible": false,
+    "reason": "insufficient_runs",
+    "reason_zh": "次数不够",
+    "adaptive_min_runs": 2,
+    "static_min_runs": 3
+  },
+  "message": "样本本身可区分全部 4 个候选，但最坏情况至少需要 2 次试跑，超过上限 1 次；请提高上限或补充更有区分力的样本。"
+}

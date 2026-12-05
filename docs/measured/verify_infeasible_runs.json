@@ -1,0 +1,1 @@
+{"status":"infeasible","session_id":null,"preflight":{"candidate_count":4,"sample_count":3,"max_runs":1,"adaptive_min_runs":2,"static_min_runs":3,"indistinguishable_groups":[],"feasible":false,"reason":"insufficient_runs","reason_zh":"次数不够","message_zh":"样本本身可区分全部 4 个候选，但最坏情况至少需要 2 次试跑，超过上限 1 次；请提高上限或补充更有区分力的样本。"}}

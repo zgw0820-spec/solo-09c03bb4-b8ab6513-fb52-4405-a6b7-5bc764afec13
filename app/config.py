@@ -45,3 +45,12 @@ DEMO_SUCCESS_CAP: int = 150_000
 DEMO_LAYER_OOM_CAP: int = 40_000
 # 极小上限：小批第 1 层即失败，已完成更新数为 0
 DEMO_TINY_CAP: int = 2_048
+
+# --- 换版权重核验 -----------------------------------------------------------
+# 与题目约束一致：2～6 份候选、最多 12 条样本、总试跑次数上限由请求给出
+VERIFY_MIN_CANDIDATES: int = 2
+VERIFY_MAX_CANDIDATES: int = 6
+VERIFY_MAX_SAMPLES: int = 12
+# 附录中的实测核验场景（由 scripts/build_verify_examples.py 生成 examples/）
+DEMO_VERIFY_ADAPTIVE_MAX_RUNS: int = 2   # 静态最少 3 次、自适应最少 2 次
+DEMO_VERIFY_INFEASIBLE_RUNS: int = 1     # 可为 4 候选区分但上限不足

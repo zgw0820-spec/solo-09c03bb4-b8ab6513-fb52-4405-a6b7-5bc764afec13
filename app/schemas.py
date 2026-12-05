@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 from .config import DEFAULT_LEARNING_RATE, DEFAULT_KEEP_PROB
@@ -26,4 +28,60 @@ class TrainRecomputeRequest(BaseModel):
     )
     include_parameters: bool = Field(
         False, description="成功时是否在响应中附带两路最终参数嵌套数组"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 换版权重核验
+# ---------------------------------------------------------------------------
+
+class CandidateWeightIn(BaseModel):
+    """一份带版本号的训练导出权重。
+
+    ``weights`` 可以是按 canonical 顺序的数组列表，或参数名对象；
+    ``weights_b64`` 是同一字节流的 base64。两者必须二选一。
+    """
+
+    version: str = Field(..., min_length=1, description="版本号（候选内唯一）")
+    weights: Any = Field(
+        None, description="按 canonical 顺序的嵌套数组，或 {参数名: 数组}"
+    )
+    weights_b64: str | None = Field(
+        None, description="canonical 顺序 little-endian float64 字节流的 base64"
+    )
+
+
+class VerifySampleIn(BaseModel):
+    """一条已标准化的图像质检特征样本（训练时同一标准化口径，24 维）。"""
+
+    sample_id: str = Field(..., min_length=1, description="样本编号（会话内唯一）")
+    features: list[float] = Field(..., description="长度 24 的标准化特征")
+
+
+class VerifyStartRequest(BaseModel):
+    candidates: list[CandidateWeightIn] = Field(
+        ..., min_length=2, max_length=6, description="2～6 份带版本号的训练导出权重"
+    )
+    samples: list[VerifySampleIn] = Field(
+        ..., min_length=1, max_length=12, description="最多 12 条标准化样本"
+    )
+    max_runs: int = Field(
+        ..., gt=0, description="总试跑次数上限（样本发出即计入一次）"
+    )
+
+
+class VerifyObservationIn(BaseModel):
+    """工位回传的一条试跑结果：样本编号 + 预测类别。"""
+
+    sample_id: str = Field(..., min_length=1)
+    class_index: int | None = Field(None, ge=0, description="类别编号 0..3")
+    class_label: str | None = Field(
+        None, description="类别中文名（与 class_index 二选一或同时给出）"
+    )
+
+
+class VerifyRoundRequest(BaseModel):
+    round: int = Field(..., ge=1, description="本轮编号（必须等于会话当前待回包轮次）")
+    observations: list[VerifyObservationIn] = Field(
+        ..., min_length=1, description="本轮全部样本的完整回包"
     )

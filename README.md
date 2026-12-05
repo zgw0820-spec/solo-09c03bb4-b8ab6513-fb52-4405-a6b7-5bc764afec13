@@ -1,12 +1,16 @@
-# 图像质检模型 · 激活重算内存试跑（FastAPI + NumPy CPU）
+# 图像质检模型 · 激活重算内存试跑 + 换版权重核验（FastAPI + NumPy CPU）
 
-在**不缩小图像质检模型训练批大小**的前提下，用“掩码常驻 + 反向重算激活”
-压缩激活内存峰值，并提供 FastAPI CPU 试跑接口：传入**随机种子**与
-**激活字节上限**，对内置的两批图像质检特征（先 16 条小批、后 64 条大批，
-均为整批全批量训练，每批一次更新）跑一个带 Dropout 的 5 隐层分类器；
-同时用同一种子跑一条“保留全部激活”的参考路，逐步核对损失与参数。
+两套相互独立、共用同一内置分类器的接口：
 
-- 自测：`python scripts/selfcheck.py` → **69 passed, 0 failed**
+1. **激活重算内存试跑**（第 1～5 节原有内容）：不缩小训练批大小，用
+   “掩码常驻 + 反向重算激活”压缩激活内存峰值，并提供双路对账。
+2. **换版权重核验**（第 6 节新增）：工位换版后只有少量工件可试机，
+   用 2～6 份带版本号的训练导出权重、最多 12 条标准化样本和总试跑次数
+   上限，按“发样本 → 回传类别”的有限交互辨认工位实际启用的权重。
+
+激活重算部分要点（详见下文）：
+
+- 自测：`python scripts/selfcheck.py` → **103 passed, 0 failed**
 - 示例请求（全部激活放不下、但重算能跑完）：`examples/train_fits.json`
   （`seed=20261205, activation_byte_limit=150000`）
 - 实测峰值：参考路 **211,968 B（207.00 KiB）** → 受限重算路
@@ -14,6 +18,15 @@
 - 两路每步损失差、参数最大绝对差均为 **0.0**（sha256 完全一致），
   10 个 Dropout 掩码指纹全部一致；各层重算次数每批 `[5,4,3,2,1]`，
   两批合计 `[10,8,6,4,2]`。
+
+权重核验部分要点（详见第 6 节）：
+
+- 开测前用子集 DP 判断“能否在上限内辨清每个候选”；不可行时明确区分
+  `samples_cannot_separate`（样本分不开）与 `insufficient_runs`（次数不够）。
+- 实测演示：4 个候选 / 7 条样本 / `max_runs=2`。同一批样本**静态预选
+  最少要 3 条**，按回包自适应选样**只需 2 条**即唯一匹配 `qc-v2-seed2`——
+  不按回包选样就不够用。
+- 推理关闭 Dropout；logits 同分取类别顺序靠前（编号最小）的一项。
 
 ---
 
@@ -27,7 +40,7 @@ docker compose up --build
 curl - http://localhost:8000/healthz
 ```
 
-然后执行“放不下全部激活仍能跑完”的那条请求：
+激活重算示例：
 
 ```bash
 curl -sS -X POST http://localhost:8000/api/train-recompute \
@@ -41,8 +54,15 @@ curl -sS -X POST http://localhost:8000/api/train-recompute \
 bash scripts/demo_curl.sh
 ```
 
+换版权重核验（逐轮按回包选样的交互式演示）：
+
+```bash
+bash scripts/demo_verify_curl.sh
+# 可选：STATION_VERSION 指定“工位实际启用”的候选版本
+```
+
 交互式文档：<http://localhost:8000/docs>；固定配置与示例上限：
-`GET /api/config`。
+`GET /api/config`；核验权重顺序/形状：`GET /api/weight-verify/spec`。
 
 ### 方式 B：本地 Python 3.11（本环境就是这样实测的）
 
@@ -51,14 +71,14 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements.txt
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 # 另开终端
-python scripts/selfcheck.py     # 69 项检查，含 TestClient 接口测试
+python scripts/selfcheck.py     # 103 项检查，含 TestClient 接口测试
 ```
 
 > 本沙箱内没有 docker 二进制、没有 root、且 user namespace 被禁
 > （`unshare -U` → Operation not permitted），因此**未能在本机实际执行
 > `docker compose up`**；但 Dockerfile / compose 语法已校验，且容器内
 > 所用的同一 Python 版本、同一依赖锁定版本与同一 uvicorn 启动命令均已
-> 在本机 venv 中完整实测（真实 HTTP + curl + TestClient）。详见第 6 节。
+> 在本机 venv 中完整实测（真实 HTTP + curl + TestClient）。详见第 7 节。
 
 ---
 
@@ -73,16 +93,22 @@ app/
   memory.py     # ByteLedger 字节账本、上限异常、单层最小需求公式
   model.py      # 纯 NumPy MLP：He 初始化、融合 ReLU+反置Dropout、softmax/CE、反传、SGD、校验和
   engine.py     # 双路编排：reference_step / capped_step / run_experiment / memory_plan
+  verify.py     # 换版核验：权重编解码、无 Dropout 推理、子集 DP 规划、轮次状态机
   schemas.py    # Pydantic 请求模型与校验
-  main.py       # FastAPI 路由：/healthz、/api/config、POST /api/train-recompute
+  main.py       # FastAPI 路由：/healthz、/api/config、/api/train-recompute、/api/weight-verify/*
 scripts/
-  selfcheck.py  # 交付前自测（多种子等价性、失败契约、边界、HTTP），69 项
-  demo_curl.sh  # 三条示例请求的 curl 演示
+  selfcheck.py  # 交付前自测（多种子等价性、失败契约、边界、HTTP、核验），103 项
+  demo_curl.sh  # 三条试跑请求的 curl 演示
+  demo_verify_curl.sh      # 核验：按回包逐轮选样 + 两种不可行
+  build_verify_examples.py # 生成核验示例（真实训练导出权重，可复现）
 examples/
-  train_fits.json        # ★ 交付要求的请求：cap=150000，全激活放不下但重算跑完
+  train_fits.json        # ★ 试跑：cap=150000，全激活放不下但重算跑完
   train_layer_oom.json   # cap=40000：小批完成，大批第 4 层失败并返回小批更新
   train_tiny.json        # cap=2048：小批第 1 层即失败，已完成更新数为 0
-docs/measured/           # 三次真实 HTTP 调用保存的完整响应（实测证据）
+  verify_adaptive.json   # ★ 核验：4 候选/7 样本/max_runs=2，静态 3 次、自适应 2 次
+  verify_infeasible_samples.json  # 核验不可行：样本分不开
+  verify_infeasible_runs.json     # 核验不可行：次数不够
+docs/measured/           # 真实 HTTP 调用保存的完整响应（实测证据）
 Dockerfile
 docker-compose.yml
 requirements.txt         # 与实测环境一致的版本锁定
@@ -234,11 +260,11 @@ requirements.txt         # 与实测环境一致的版本锁定
 
 ---
 
-## 3. 实测结果（本机 Python 3.11.2 + NumPy 2.4.6 + FastAPI 0.165.1）
+## 3. 激活重算实测结果（本机 Python 3.11.2 + NumPy 2.4.6 + FastAPI 0.165.1）
 
 ### 3.1 自测套件
 
-`python scripts/selfcheck.py` 输出：**`结果: 69 passed, 0 failed`**
+`python scripts/selfcheck.py` 输出：**`结果: 103 passed, 0 failed`**
 （完整逐行记录见 `scripts/selfcheck_last_output.txt`）。覆盖：
 
 - 4 个种子（0/1/42/20261205）双路等价：损失差 < 1e-12、参数差
@@ -250,7 +276,9 @@ requirements.txt         # 与实测环境一致的版本锁定
 - 边界 cap=138240（恰等于峰值，`>` 才报错）可跑完且逐位一致；
 - FastAPI TestClient：`/healthz`、`/api/config`、三个示例 JSON 全部
   HTTP 200 且业务状态正确、非法 seed/cap 返回 422、
-  `include_parameters=true` 参数形状正确。
+  `include_parameters=true` 参数形状正确；
+- 核验接口 34 项（详见第 6 节：无 Dropout 推理、同分决胜、DP 与穷举一致、
+  自适应/静态对比、完整/非完整回包、unknown、两种不可行、422/404/409）。
 
 ### 3.2 关键实测数字（seed=20261205，cap=150000）
 
@@ -281,15 +309,14 @@ requirements.txt         # 与实测环境一致的版本锁定
 
 ---
 
-## 4. 交付前核对
+## 4. 激活重算 · 交付前核对
 
-- 代码全部通过 `python -m compileall app scripts`；自测 69/69 通过；
-  真实 HTTP 三种场景 + OpenAPI schema（4 条路径、请求 5 字段）均验证。
-- `docker-compose.yml` 与三个示例 JSON 已用 YAML/JSON 解析校验；
+- 代码全部通过 `python -m compileall app scripts`；自测 103/103 通过；
+  真实 HTTP 三种试跑场景 + 核验逐轮演示 + OpenAPI schema（8 条路径）均验证。
+- `docker-compose.yml` 与 6 个示例 JSON 已用 YAML/JSON 解析校验；
   `requirements.txt` 四个依赖均为本次实测安装的精确版本。
-- 工作区新增文件（初始提交为空树，故均为未跟踪新文件）：
-  `app/`（7 个模块）、`scripts/`（2 个脚本 + 自测输出）、
-  `examples/`（3 个请求）、`docs/measured/`（3 份真实响应）、
+- 工作区文件：`app/`（8 个模块）、`scripts/`（4 个脚本 + 自测输出）、
+  `examples/`（6 个请求）、`docs/measured/`（8 份真实响应）、
   `Dockerfile`、`docker-compose.yml`、`requirements.txt`、
   `.dockerignore`、`README.md`。
 - 未执行 git commit（按约定仅在用户明确要求时提交）；如需我可以
@@ -297,7 +324,7 @@ requirements.txt         # 与实测环境一致的版本锁定
 
 ---
 
-## 5. 未完成项 / 限制（如实说明）
+## 5. 激活重算 · 未完成项 / 限制（如实说明）
 
 1. **未能在本沙箱实际运行 Docker Compose**：环境无 `docker`/
    `docker compose`/`podman` 等任何容器运行时，无 sudo/root，且
@@ -326,3 +353,219 @@ requirements.txt         # 与实测环境一致的版本锁定
 6. 失败响应默认携带完整参数嵌套数组（约 0.5 MB JSON），这是为了
    满足“返回此前完成的更新”；成功响应默认不带参数（11 KB），
    需要时传 `"include_parameters": true`。
+
+---
+
+## 6. 换版后“实际启用权重”核验
+
+### 6.1 接口与契约
+
+| 方法与路径 | 作用 |
+|---|---|
+| `POST /api/weight-verify/start` | 校验 2～6 份权重、1～12 条样本、`max_runs`；开测前可行性判断；可行则创建会话并发出第 1 轮样本 |
+| `POST /api/weight-verify/{session_id}/rounds` | 提交某一轮**完整回包**（样本编号 + 类别）；按回包缩小候选并发下一轮 |
+| `GET /api/weight-verify/{session_id}` | 查询会话状态、剩余版本、当前待回包样本、预算与历史 |
+| `GET /api/weight-verify/spec` | 权重参数顺序/形状、类别顺序、推理与同分规则 |
+
+**候选权重的两种传输格式**（每个候选二选一）：
+
+- `weights_b64`：按 `[:-1]` 顺序 `hidden1.W, hidden1.b, …, output.W,
+  output.b` 共 12 个张量，little-endian float64 字节流拼接后 base64
+  （`scripts/build_verify_examples.py` 里的 `encode_params_b64` 即训练导出
+  的打包方式；单份约 197,536 字节 → base64 约 263 KB）；
+- `weights`：按同一顺序的嵌套数组列表，或 `{参数名: 数组}` 对象。
+  张量形状与现有分类器严格校验（`hidden1.W` 24×32 … `output.b` 4），
+  形状/NaN/Inf/字节数不符均 422。
+
+**推理规则**：
+
+- 每次预测都用现有分类器结构（24 → 32 → 48 → 64 → 96 → 128 → 4），
+  **推理时关闭 Dropout**：反置 Dropout 在推理期是恒等映射，代码只做
+  线性 + ReLU，不抽掩码、不做 `1/keep` 缩放（自测用“错误地乘随机掩码
+  的推理”对照，9/16 条预测会改变，证明当前实现确实关闭了 Dropout）。
+- 取 logits 最大类；**同分时取类别顺序靠前的一项**（编号最小，0 合格
+  → 3 拒收）。自测用全零权重验证全并列取 0、2/3 类并列取 2。
+
+**轮次与计次**：每轮发 1 条样本（契约允许“一条或多条”，1 条即可），
+**样本发出即计入 `used_runs`**。会话总预算 `max_runs` 在开测前判断时
+按“每轮 1 条、最坏情况”的 DP 代价评估；下一轮发出前还会用同一 DP
+检查剩余配额是否足够，不足则终止为 `unresolved`。
+
+**回包完整性**：回包必须恰好覆盖本轮全部样本编号（缺号、多编号、
+重复编号均不推进候选），并给出 `class_index`（0..3）或 `class_label`
+（有效中文类别名，二者同时给出则必须一致）。非完整回包返回
+`status="incomplete"`，候选集与轮次不变，**不重复计次**，工位可重发同一轮。
+
+**终止语义**：
+
+- `unique_match`：候选集缩到 1，返回 `matched_version`（唯一匹配）；
+- `unknown`：回包类别与所有候选在已发样本上的预测都不符，候选集
+  缩到 0，说明工位实际启用的权重不在提供的候选里；
+- `infeasible`（开测前，无 `session_id`）：`preflight.reason` 为
+  `samples_cannot_separate`（样本分不开）或 `insufficient_runs`（次数不够）。
+
+### 6.2 开测前可行性：子集 DP
+
+把“仍可能是实际权重的候选”作为状态（最多 6 个候选 → 2^6 个状态）。
+发一条样本后按回传类别把候选集分成互不相交的组，代价为
+`1 + max_g cost(g)`（最坏情况），因此 `min_plan` 给出**按回包自适应
+选样的最坏最少次数**；`static_min_samples` 另算“一次性预选、不按回包
+调整”的最少样本数，仅用于对比。不可行原因判定优先级：
+
+1. 若存在两个及以上候选在所有提供样本上预测**完全相同** → `样本分不开`
+   （列出 `indistinguishable_groups`；此时无论多少次试跑都不可能区分）；
+2. 否则若自适应最少次数 > `max_runs` → `次数不够`（给出
+   `adaptive_min_runs` 与 `static_min_runs`）；
+3. 否则可行，按 DP 的首选样本发出第 1 轮。
+
+自测中 DP 结果与穷举所有自适应策略的最坏次数一致。
+
+### 6.3 核验请求/响应示例
+
+开始（截断，完整响应见 `docs/measured/verify_adaptive_start.json`）：
+
+```json
+{
+  "status": "active",
+  "session_id": "adc3f582...",
+  "round": 1,
+  "preflight": {
+    "candidate_count": 4, "sample_count": 7, "max_runs": 2,
+    "adaptive_min_runs": 2, "static_min_runs": 3,
+    "indistinguishable_groups": [], "feasible": true,
+    "message_zh": "可在最坏 2 次试跑内辨清 4 个候选（上限 2 次）..."
+  },
+  "candidates": {"total": 4, "remaining_versions": ["qc-v0-seed0", ...]},
+  "budget": {"max_runs": 2, "used_runs": 1, "remaining_runs": 1},
+  "next_samples": [{"sample_id": "S1", "features": [...]}]
+}
+```
+
+第 1 轮完整回包 `{"round":1,"observations":[{"sample_id":"S1","class_index":0}]}`
+后返回 `round_result.candidates_after=2`、剩余
+`["qc-v2-seed2","qc-v3-seed3"]`，并按回包重新选样发出第 2 轮 `S42`；第 2 轮
+回包后 `status="unique_match"`、`matched_version="qc-v2-seed2"`，
+`budget.used_runs=2`（恰好用满上限）。三个真实响应分别保存在
+`docs/measured/verify_adaptive_start.json`、
+`verify_adaptive_round1.json`、`verify_adaptive_round2_unique.json`。
+
+### 6.4 实测：按回包选样才够用（`examples/verify_adaptive.json`）
+
+4 份候选就是内置分类器在 seed 0/1/2/3 上完整两批训练的**真实导出权重**
+（候选 `qc-v0-seed0` … `qc-v3-seed3`），样本为内置标准化特征的 7 条
+（`S1/S7/S42/S55/S59/S65/S73`），`max_runs=2`。各候选对 7 条样本的
+预测类别矩阵（0 合格 / 1 轻微 / 2 严重 / 3 拒收）：
+
+| 候选 \ 样本 | S1 | S7 | S42 | S55 | S59 | S65 | S73 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| qc-v0-seed0 | 3 | 0 | 3 | 3 | 0 | 3 | 3 |
+| qc-v1-seed1 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| qc-v2-seed2 | 0 | 3 | 0 | 3 | 3 | 3 | 3 |
+| qc-v3-seed3 | 0 | 3 | 3 | 3 | 3 | 3 | 0 |
+
+- **任意 2 条固定样本都无法区分 4 个候选**（两列类别组合最多 4 种签名，
+  但实际样本上总有一对候选签名相同；穷举验证静态最少 3 条）；
+- 自适应：第 1 轮 S1 按类别把候选分成两组 `{v0,v1}`（3 类）与
+  `{v2,v3}`（0 类）；第 2 轮再按实际回包所在组选样——3 类组选 S7
+  （v0→0、v1→3），0 类组选 S42（v2→0、v3→3）——回包后只剩 1 版即
+  `unique_match`。本例实际工位取 `qc-v2-seed2`（S1→0 类，进入
+  `{v2,v3}` 组，S42→0 类），`used_runs=2 ≤ max_runs=2`。
+- 实测四种“工位实际版本”全部 2 轮内正确收敛：v0 / v1 路径为
+  S1→S7，v2 / v3 路径为 S1→S42，均返回正确 `matched_version`；
+  开测前 DP 给出的最坏值也是 2（与穷举最优一致）。
+
+**不按回包选样就不够用**：同一输入 `max_runs=2` 时，若一次性预选 2 条
+样本，`static_min_samples` 为 3（即无法在 2 次内区分），开测前会判
+`次数不够`；正是“第 2 轮样本根据第 1 轮回包挑选”才把最坏次数从 3
+降到 2。
+
+### 6.5 实测：无法辨清的两类情况
+
+**样本分不开**（`examples/verify_infeasible_samples.json`）：候选
+`qc-v1-seed1` 与 `qc-v2-seed42`，提供 2 条样本 S1/S7，两者预测均为拒收(3)
+（它们在未提供的样本如全局下标 4/6 上是不同的，但样本未被提供）：
+
+```json
+{"status": "infeasible", "session_id": null,
+ "preflight": {"reason": "samples_cannot_separate", "reason_zh": "样本分不开",
+  "indistinguishable_groups": [["qc-v1-seed1","qc-v2-seed42"]],
+  "adaptive_min_runs": null, "static_min_runs": null,
+  "message_zh": "存在 1 组候选在全部 2 条提供样本上预测完全相同…"}}
+```
+
+**次数不够**（`examples/verify_infeasible_runs.json`）：4 个候选
+（seed 0/1/2/3）+ 3 条样本 S1/S7/S73，样本能区分全部候选（静态 3 次、
+自适应 2 次），但 `max_runs=1`：
+
+```json
+{"status": "infeasible", "session_id": null,
+ "preflight": {"reason": "insufficient_runs", "reason_zh": "次数不够",
+  "adaptive_min_runs": 2, "static_min_runs": 3,
+  "message_zh": "样本本身可区分全部 4 个候选，但最坏情况至少需要 2 次试跑，超过上限 1 次…"}}
+```
+
+不可行响应**不创建会话、不占用任何试跑次数**；修复方式是补充更有区分力
+的样本（前者）或提高 `max_runs`/减少候选（后者）。
+
+### 6.6 用 Docker Compose 启动后的演示
+
+```bash
+docker compose up --build -d
+bash scripts/demo_verify_curl.sh
+```
+
+脚本扮演工位：每轮只回传服务在 `next_samples` 中给出的样本编号，类别由
+`STATION_VERSION`（默认 `qc-v2-seed2`）的权重本地推理得到。实测输出
+（本机 uvicorn + curl，节选）：
+
+```
+== 1) 自适应选样（max_runs=2；同一批样本静态预选最少要 3 次）==
+preflight: adaptive_min_runs=2, static_min_runs=3, feasible=true
+round 1 -> 发 S1；回传 0 类后 remaining=["qc-v2-seed2","qc-v3-seed3"]
+round 2 -> 发 S42；回传 0 类后 status=unique_match, matched_version=qc-v2-seed2
+== 1b) 非完整回包 ==   status=incomplete，remaining 仍 4 个，used_runs 不增加
+== 2) 样本分不开 ==     status=infeasible, reason=samples_cannot_separate
+== 3) 次数不够 ==       status=infeasible, reason=insufficient_runs (需 2 > 上限 1)
+```
+
+### 6.7 核验部分的实测结果与覆盖
+
+- `scripts/build_verify_examples.py` 可**从零复现**三个核验示例
+  （真实训练导出权重，非手写/随机伪造；单份候选 197,536 字节）；
+- 自测第 6 节共 **34 项**，覆盖：
+  - 无 Dropout 推理与手写前向逐条一致；推理不抽随机掩码；误用随机
+    Dropout 会改变 9/16 条预测（反证当前实现关闭了 Dropout）；
+  - 全并列/部分并列的同分决胜均取编号最小类别；
+  - b64 往返逐位一致；DP 与穷举最优一致；
+  - 4 候选示例 `adaptive=2 < static=3`；
+  - API 全流程：开始发出 1 条并计 1 次 → 非完整/重复回包不推进不重复
+    计次 → 第 1 轮完整回包 4→2 并换样 → 第 2 轮 `unique_match` 且用满
+    2 次 → 结束后再提交 409；
+  - `unknown`（回传类别不在任何候选预测中）；两种 `infeasible`；
+  - 422（版本号重复、b64 截断、特征维度 24、`max_runs=0`、样本 >12）、
+    404（会话不存在）、409（轮次不匹配）；
+  - `GET /api/weight-verify/spec` 的 12 个张量顺序/形状。
+
+---
+
+## 7. 核验部分 · 未完成项 / 限制
+
+1. **会话保存在进程内存**（`app/verify.py` 的 `_SESSIONS` 字典），
+   `docker compose` 单副本（`uvicorn` 单进程）下正常；多副本、多 worker
+   或服务重启会丢会话（重启后需重新 `start`）。生产化建议换成 Redis
+   等共享存储；接口语义不变。
+2. **每轮固定发 1 条样本**：契约允许“一条或多条”，本实现取 1 条即可
+   满足且最省试跑次数；批量发出（一次多条）的 DP 变体未实现。
+3. **“次数上限”按最坏情况评估**：开测前用 DP 的最坏代价判断；若实际
+   回包路径比最坏情况短，会提前 `unique_match` 并少于上限即结束。
+4. **同分决胜依赖“类别顺序”**：按 `app/config.py` 的 `LABEL_NAMES`
+   顺序（0 合格、1 轻微、2 严重、3 拒收），编号最小即靠前；若评审定义
+   的“靠前”是中文名排序，需在 `predict_classes` 处调整。
+5. **样本特征须与训练一致的标准化口径**（24 维），接口不做特征工程/
+   反标准化；示例为内置标准化输出的真实数值（float64 原值）。
+6. **候选权重仅支持现有分类器结构**（12 张量、固定形状）；换结构需
+   同步改 `app/config.py` 的 `HIDDEN_SIZES`，核验代码会按新形状校验。
+7. **未在本沙箱实际运行 Docker Compose**（同第 5 节第 1 条原因）；核验
+   部分已用真实 uvicorn + curl 全流程实测，`docker compose` 配置沿用
+   同一镜像与启动命令。
+
